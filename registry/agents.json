@@ -15,6 +15,12 @@
           "date": "2026-11-24",
           "bump": "initial",
           "expectedBehavior": "Reproduces one reported defect, traces it to its root cause, fixes it there with the smallest change, and reports the evidence that the fix works. It stops when it cannot reproduce the problem or when the report is a feature request, and it does not commit or push unless asked."
+        },
+        {
+          "version": "1.1.0",
+          "date": "2026-12-04",
+          "bump": "minor",
+          "expectedBehavior": "Same workflow, limits and output as 1.0.0. The imported skills are now pinned to AI-SKILLS v0.5.0, where principle-fix-root-causes and principle-prove-it-works are at 2.2.0 and each adds Instructions, Examples, Prerequisites and Troubleshooting sections. The agent's own instructions are unchanged."
         }
       ],
       "evaluations": []
