@@ -42,7 +42,15 @@ The command never replaces a file it did not write unless you pass `--force`. Fi
 
 ### With npm 12 or newer
 
-npm 12 refuses to fetch a package from Git unless you allow it with npm's `allow-git` setting, so the `npx` command above stops with `EALLOWGIT`. To install without changing that setting, run the command from a checkout:
+npm 12 refuses to fetch a package from Git unless you allow it, so the command above stops with `EALLOWGIT`. Add `--allow-git=root` before the package:
+
+```sh
+npx --yes --allow-git=root github:Leotus-Richard/agents#<tag or commit> --agent bug-fixer --target claude opencode
+```
+
+`root` allows Git for the package you name on that command and for nothing it depends on. It applies to that one command and changes no setting. The skills are not affected either way: the Skills CLI comes from the npm registry.
+
+To install without the flag, run the command from a checkout:
 
 ```sh
 git clone https://github.com/Leotus-Richard/agents.git
