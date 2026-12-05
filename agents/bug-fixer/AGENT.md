@@ -2,7 +2,7 @@
 name: bug-fixer
 description: "Diagnoses a reported bug to its root cause, fixes it there, and proves the fix. Use when a defect is reported or a test fails; not for new features or refactors."
 metadata:
-  version: "1.0.0"
+  version: "1.1.0"
 ---
 
 # Bug Fixer
