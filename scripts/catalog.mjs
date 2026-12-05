@@ -25,9 +25,11 @@ export function renderCatalog(root) {
     if (!members.length) continue;
     lines.push(`## ${stage} (${members.length})`, '', '| Agent | Version | Skills it imports | Description |', '| --- | --- | --- | --- |');
     for (const agent of members) {
-      const skills = agent.skills.skills.length
-        ? `${agent.skills.skills.map(skill => `\`${skill}\``).join(', ')} at \`${agent.skills.ref}\``
-        : 'none';
+      const names = list => list.map(skill => `\`${skill}\``).join(', ');
+      const skills = agent.skills.sources.map(entry => {
+        const required = entry.requires.length ? `, with required ${names(entry.requires)},` : '';
+        return `${names(entry.skills)}${required} from [${entry.source}](https://github.com/${entry.source}) at \`${entry.ref}\``;
+      }).join('; ') || 'none';
       lines.push(`| [${agent.name}](../agents/${agent.name}/AGENT.md) | ${cell(agent.version)} | ${cell(skills)} | ${cell(agent.description)} |`);
     }
     lines.push('');

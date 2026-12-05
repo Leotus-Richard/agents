@@ -13,12 +13,12 @@
 //   --force             replace files this tool did not write
 //
 // For each chosen tool this writes the agent in that tool's own format, then installs
-// the skills the agent imports, at the AI-SKILLS revision its skills.json pins.
+// the skills the agent imports, from each repository at the revision its skills.json pins.
 import { spawnSync } from 'node:child_process';
 import { existsSync, realpathSync, statSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { listAgents, loadAgent, NAME, REF, SOURCE } from './definitions.mjs';
+import { listAgents, loadAgent, NAME, REF, SKILLS_CLI, SOURCE } from './definitions.mjs';
 import { applyWrites, describePlan, planWrites } from './writer.mjs';
 import { TARGETS } from '../targets/index.mjs';
 
@@ -62,17 +62,20 @@ export function planInstall(options, { packageRoot = root, targets = TARGETS } =
     const agent = loadAgent(packageRoot, name);
     const files = chosen.flatMap(target => target.render(agent).map(file => ({ ...file, target: target.id })));
     const skillsAgents = [...new Set(chosen.flatMap(target => target.skillsAgents))];
-    return { agent, files, skillsCommand: agent.skills.skills.length ? skillsCommand(agent, skillsAgents) : null };
+    return { agent, files, skillsCommands: skillsCommands(agent, skillsAgents) };
   });
 }
 
-// The AI-SKILLS command installs each skill with the skills it requires, at one revision.
-export function skillsCommand(agent, skillsAgents) {
-  const { source, ref, skills } = agent.skills;
-  if (!SOURCE.test(source) || !REF.test(ref) || skills.some(skill => !NAME.test(skill)) || skillsAgents.some(id => !NAME.test(id))) {
-    throw new Error(`agents/${agent.name}/skills.json has a value that is not safe to pass to a command`);
-  }
-  return ['npx', '--yes', `github:${source}#${ref}`, ...skills.flatMap(skill => ['--skill', skill]), '--agent', ...skillsAgents, '--copy', '--yes'];
+// One Skills CLI command per repository the agent imports from, each pinned to its revision.
+// The CLI comes from the npm registry and fetches the repository itself.
+export function skillsCommands(agent, skillsAgents) {
+  return agent.skills.sources.map(({ source, ref, skills, requires }) => {
+    const names = [...skills, ...requires];
+    if (!SOURCE.test(source) || !REF.test(ref) || names.some(skill => !NAME.test(skill)) || skillsAgents.some(id => !NAME.test(id))) {
+      throw new Error(`agents/${agent.name}/skills.json has a value that is not safe to pass to a command`);
+    }
+    return ['npx', '--yes', SKILLS_CLI, 'add', `${source}#${ref}`, ...names.flatMap(skill => ['--skill', skill]), '--agent', ...skillsAgents, '--copy', '--yes'];
+  });
 }
 
 function projectDirectory(dir) {
@@ -116,20 +119,21 @@ export function main(argv) {
     ...install,
     writes: planWrites(project, install.agent, install.files, { force: options.force }),
   }));
-  for (const { agent, writes, skillsCommand: command } of plans) {
+  for (const { agent, writes, skillsCommands: commands } of plans) {
     console.log(`${agent.name} ${agent.version} for ${options.targets.join(', ')}:`);
     console.log(describePlan(writes).join('\n'));
-    if (command && !options.noSkills) console.log(`  skills    ${command.join(' ')}`);
+    if (!options.noSkills) for (const command of commands) console.log(`  skills    ${command.join(' ')}`);
   }
   if (options.print) return;
   for (const { writes } of plans) applyWrites(writes);
   if (options.noSkills) return;
-  for (const { agent, skillsCommand: command } of plans) {
-    if (!command) continue;
-    // npx is a .cmd shim on Windows, which Node only runs through a shell. Every argument was checked above.
-    const result = spawnSync(command[0], command.slice(1), { cwd: project, stdio: 'inherit', shell: process.platform === 'win32' });
-    if (result.error) throw result.error;
-    if (result.status !== 0) throw new Error(`Installing the skills for ${agent.name} failed (exit ${result.status}). The agent files were written.`);
+  for (const { agent, skillsCommands: commands } of plans) {
+    for (const command of commands) {
+      // npx is a .cmd shim on Windows, which Node only runs through a shell. Every argument was checked above.
+      const result = spawnSync(command[0], command.slice(1), { cwd: project, stdio: 'inherit', shell: process.platform === 'win32' });
+      if (result.error) throw result.error;
+      if (result.status !== 0) throw new Error(`Installing the skills for ${agent.name} from ${command[4]} failed (exit ${result.status}). The agent files were written.`);
+    }
   }
 }
 

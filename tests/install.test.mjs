@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parse as parseYaml } from 'yaml';
-import { parseArguments, planInstall, skillsCommand } from '../scripts/install.mjs';
+import { parseArguments, planInstall, skillsCommands } from '../scripts/install.mjs';
 import { applyWrites, mergeBlock, planWrites } from '../scripts/writer.mjs';
 import { TARGETS } from '../targets/index.mjs';
 
@@ -27,7 +27,13 @@ const agent = {
   description: 'Reviews a change: use "carefully" when asked.',
   version: '1.2.0',
   body: '# Sample\n\nUse the `alpha-skill` skill, then report.\nA path like C:\\temp and """quotes""" must survive.',
-  skills: { source: 'Leotus-Richard/AI-SKILLS', ref: 'v0.1.0', skills: ['alpha-skill'] },
+  skills: {
+    sources: [
+      { source: 'Leotus-Richard/AI-SKILLS', ref: 'v0.1.0', skills: ['alpha-skill'], requires: ['beta'] },
+      { source: 'someone/else', ref: '0123abc', skills: ['gamma'], requires: [] },
+    ],
+    skills: ['alpha-skill', 'gamma'],
+  },
 };
 const frontmatter = content => parseYaml(/^---\n([\s\S]*?)\n---\n/.exec(content)[1]);
 
@@ -36,7 +42,8 @@ test('only the tools you name are installed for, and none is a default', () => {
   assert.deepEqual(options.targets, ['claude', 'opencode']);
   const [install] = planInstall(options);
   assert.deepEqual(install.files.map(file => file.path), ['.claude/agents/bug-fixer.md', '.opencode/agents/bug-fixer.md']);
-  assert.deepEqual(install.skillsCommand.slice(-5), ['--agent', 'claude-code', 'opencode', '--copy', '--yes']);
+  assert.equal(install.skillsCommands.length, 1);
+  assert.deepEqual(install.skillsCommands[0].slice(-5), ['--agent', 'claude-code', 'opencode', '--copy', '--yes']);
 
   assert.throws(() => planInstall(parseArguments(['--agent', 'bug-fixer'])), /Choose at least one tool with --target; nothing is installed for a tool you do not name/);
   assert.throws(() => planInstall(parseArguments(['--target', 'claude'])), /Choose at least one agent with --agent\. Available: .*bug-fixer/);
@@ -63,8 +70,9 @@ test('each tool gets the agent in its own format and location', () => {
     assert.ok(content.includes('then report.'), `${id} carries the instructions`);
   }
   // Claude and Copilot can load skills by name; the others have no such field.
-  assert.deepEqual(frontmatter(rendered.claude[0].content), { name: 'sample-agent', description: agent.description, skills: ['alpha-skill'] });
-  assert.deepEqual(frontmatter(rendered.copilot[0].content).skills, ['alpha-skill']);
+  // Only the skills the instructions name are attached; a required skill is found when its skill asks for it.
+  assert.deepEqual(frontmatter(rendered.claude[0].content), { name: 'sample-agent', description: agent.description, skills: ['alpha-skill', 'gamma'] });
+  assert.deepEqual(frontmatter(rendered.copilot[0].content).skills, ['alpha-skill', 'gamma']);
   assert.deepEqual(frontmatter(rendered.cursor[0].content), { name: 'sample-agent', description: agent.description });
   assert.deepEqual(frontmatter(rendered.gemini[0].content), { name: 'sample-agent', description: agent.description });
   // OpenCode names the agent by its file and needs an explicit mode.
@@ -110,12 +118,15 @@ test('a shared file gets one marked block per agent, replaced in place', () => {
   assert.throws(() => mergeBlock('<!-- agent:sample-agent:start -->\nhalf', 'sample-agent', 'x'), /markers for sample-agent are damaged/);
 });
 
-test('the skills command pins one AI-SKILLS revision and refuses unsafe values', () => {
-  assert.deepEqual(skillsCommand(agent, ['claude-code', 'cursor']), [
-    'npx', '--yes', 'github:Leotus-Richard/AI-SKILLS#v0.1.0', '--skill', 'alpha-skill', '--agent', 'claude-code', 'cursor', '--copy', '--yes',
+test('each repository gets one Skills CLI command, pinned to its revision, and unsafe values are refused', () => {
+  assert.deepEqual(skillsCommands(agent, ['claude-code', 'cursor']), [
+    ['npx', '--yes', 'skills@1.7.4', 'add', 'Leotus-Richard/AI-SKILLS#v0.1.0', '--skill', 'alpha-skill', '--skill', 'beta', '--agent', 'claude-code', 'cursor', '--copy', '--yes'],
+    ['npx', '--yes', 'skills@1.7.4', 'add', 'someone/else#0123abc', '--skill', 'gamma', '--agent', 'claude-code', 'cursor', '--copy', '--yes'],
   ]);
-  for (const skills of [{ ...agent.skills, ref: 'v1; rm -rf x' }, { ...agent.skills, skills: ['a b'] }, { ...agent.skills, source: 'x/y && z' }]) {
-    assert.throws(() => skillsCommand({ ...agent, skills }, ['claude-code']), /not safe to pass to a command/);
+  assert.deepEqual(skillsCommands({ ...agent, skills: { sources: [], skills: [] } }, ['claude-code']), []);
+  const [first] = agent.skills.sources;
+  for (const entry of [{ ...first, ref: 'v1; rm -rf x' }, { ...first, skills: ['a b'] }, { ...first, requires: ['$(x)'] }, { ...first, source: 'x/y && z' }]) {
+    assert.throws(() => skillsCommands({ ...agent, skills: { sources: [entry], skills: entry.skills } }, ['claude-code']), /not safe to pass to a command/);
   }
 });
 
@@ -124,7 +135,7 @@ test('the command installs the example agent for two tools and nothing for the o
   const run = args => spawnSync(process.execPath, [command, ...args], { encoding: 'utf8' });
   const preview = run(['--agent', 'bug-fixer', '--target', 'claude', 'openai', '--dir', directory, '--print']);
   assert.equal(preview.status, 0, preview.stderr);
-  assert.match(preview.stdout, /create    \.claude\/agents\/bug-fixer\.md\n  create    \.codex\/agents\/bug-fixer\.toml\n  skills    npx --yes github:Leotus-Richard\/AI-SKILLS#/);
+  assert.match(preview.stdout, /create    \.claude\/agents\/bug-fixer\.md\n  create    \.codex\/agents\/bug-fixer\.toml\n  skills    npx --yes skills@1\.7\.4 add Leotus-Richard\/AI-SKILLS#/);
   assert.deepEqual(readdirSync(directory), [], '--print changes nothing');
 
   const installed = run(['--agent', 'bug-fixer', '--target', 'claude', 'openai', '--dir', directory, '--no-skills']);

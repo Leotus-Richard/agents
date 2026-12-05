@@ -1,5 +1,5 @@
 // Agent definitions: agents/<name>/AGENT.md (the agent) and agents/<name>/skills.json
-// (the skills it imports and the AI-SKILLS revision they are pinned to).
+// (the skills it imports, the repositories they come from, and the revision each is pinned to).
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { parseDocument } from 'yaml';
@@ -7,9 +7,11 @@ import { parseDocument } from 'yaml';
 export const NAME = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 // A tag, branch or commit. Kept to characters that are safe on a command line.
 export const REF = /^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/;
+// A GitHub repository that holds skills, written owner/repo.
 export const SOURCE = /^[A-Za-z0-9][A-Za-z0-9-]*\/[A-Za-z0-9._-]+$/;
 export const SEMVER = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/;
-export const SKILLS_SOURCE = 'Leotus-Richard/AI-SKILLS';
+// The Skills CLI that installs the skills, pinned so an install is repeatable.
+export const SKILLS_CLI = 'skills@1.7.4';
 // Where an agent sits in the software development lifecycle.
 export const STAGES = ['plan', 'design', 'build', 'review', 'test', 'release', 'operate'];
 
@@ -35,17 +37,38 @@ export function parseAgent(text, where = 'AGENT.md') {
   return { name: data.name, description: data.description.trim(), version, body };
 }
 
+// skills.json lists one entry per repository the agent imports skills from:
+//   source    the GitHub repository, as owner/repo
+//   ref       the tag, branch or commit the skills are pinned to
+//   skills    the skills AGENT.md names
+//   requires  skills those need in order to work (optional); installed with them
 export function parseSkillsManifest(text, where = 'skills.json') {
   let data;
   try { data = JSON.parse(text); } catch (error) { throw new Error(`${where}: invalid JSON: ${error.message}`); }
   if (!data || typeof data !== 'object' || Array.isArray(data)) throw new Error(`${where}: must be an object`);
-  if (data.source !== SKILLS_SOURCE) throw new Error(`${where}: source must be "${SKILLS_SOURCE}"`);
-  if (typeof data.ref !== 'string' || !REF.test(data.ref)) throw new Error(`${where}: ref must be a tag, branch or commit`);
-  if (!Array.isArray(data.skills) || data.skills.some(skill => typeof skill !== 'string' || !NAME.test(skill))) {
-    throw new Error(`${where}: skills must be a list of skill names`);
+  if (!Array.isArray(data.sources)) throw new Error(`${where}: sources must be a list, with one entry per repository`);
+  const isNames = value => Array.isArray(value) && value.every(name => typeof name === 'string' && NAME.test(name));
+  const seen = new Set();
+  const sources = data.sources.map((entry, index) => {
+    const at = `${where}: sources[${index}]`;
+    if (!entry || typeof entry !== 'object' || Array.isArray(entry)) throw new Error(`${at} must be an object`);
+    if (typeof entry.source !== 'string' || !SOURCE.test(entry.source)) throw new Error(`${at}.source must be a GitHub repository written as owner/repo`);
+    if (typeof entry.ref !== 'string' || !REF.test(entry.ref)) throw new Error(`${at}.ref must be a tag, branch or commit`);
+    if (!isNames(entry.skills) || !entry.skills.length) throw new Error(`${at}.skills must be a list of skill names`);
+    const requires = entry.requires ?? [];
+    if (!isNames(requires)) throw new Error(`${at}.requires must be a list of skill names`);
+    // Skills from every source install into one folder, so a name can be used once.
+    for (const name of [...entry.skills, ...requires]) {
+      if (seen.has(name)) throw new Error(`${where}: skill "${name}" is listed twice`);
+      seen.add(name);
+    }
+    return { source: entry.source, ref: entry.ref, skills: [...entry.skills], requires: [...requires] };
+  });
+  if (new Set(sources.map(entry => entry.source.toLowerCase())).size !== sources.length) {
+    throw new Error(`${where}: a source is listed twice; give each repository one entry and one ref`);
   }
-  if (new Set(data.skills).size !== data.skills.length) throw new Error(`${where}: a skill is listed twice`);
-  return { source: data.source, ref: data.ref, skills: [...data.skills] };
+  // `skills` is every skill the instructions name, across the sources.
+  return { sources, skills: sources.flatMap(entry => entry.skills) };
 }
 
 export function listAgents(root) {
@@ -67,7 +90,7 @@ export function loadAgent(root, name) {
   const manifest = join(directory, 'skills.json');
   const skills = existsSync(manifest)
     ? parseSkillsManifest(readFileSync(manifest, 'utf8'), `agents/${name}/skills.json`)
-    : { source: SKILLS_SOURCE, ref: null, skills: [] };
+    : { sources: [], skills: [] };
   return { ...agent, skills };
 }
 
@@ -90,7 +113,6 @@ export function findDefinitionIssues(root) {
         issues.push(`agents/${name}: skills.json imports "${skill}" but AGENT.md never names it; say where the agent should use it, or remove it`);
       }
     }
-    if (agent.skills.skills.length && !agent.skills.ref) issues.push(`agents/${name}: skills.json needs a ref`);
   }
   return issues;
 }

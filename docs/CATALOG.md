@@ -8,7 +8,7 @@ This repository contains **1 agent**, installable for 6 tools: `claude`, `openai
 
 | Agent | Version | Skills it imports | Description |
 | --- | --- | --- | --- |
-| [bug-fixer](../agents/bug-fixer/AGENT.md) | 1.1.0 | `principle-fix-root-causes`, `principle-prove-it-works` at `v0.5.0` | Diagnoses a reported bug to its root cause, fixes it there, and proves the fix. Use when a defect is reported or a test fails; not for new features or refactors. |
+| [bug-fixer](../agents/bug-fixer/AGENT.md) | 1.1.0 | `principle-fix-root-causes`, `principle-prove-it-works` from [Leotus-Richard/AI-SKILLS](https://github.com/Leotus-Richard/AI-SKILLS) at `v0.5.0` | Diagnoses a reported bug to its root cause, fixes it there, and proves the fix. Use when a defect is reported or a test fails; not for new features or refactors. |
 
 ## Tested with
 

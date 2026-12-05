@@ -1,6 +1,6 @@
 # agents
 
-Agents I found useful in my software development lifecycle. Each agent is a short definition plus a list of the skills it imports from [AI-SKILLS](https://github.com/Leotus-Richard/AI-SKILLS). You install an agent into a project for the coding tools you choose, and only those.
+Agents I found useful in my software development lifecycle. Each agent is a short definition plus a list of the skills it imports. Most come from [AI-SKILLS](https://github.com/Leotus-Richard/AI-SKILLS), and an agent can import from any other skills repository on GitHub. You install an agent into a project for the coding tools you choose, and only those.
 
 The [catalog](docs/CATALOG.md) lists the agents by lifecycle stage, with what each version is expected to do and which tool and model tested it.
 
@@ -15,7 +15,7 @@ npx --yes github:Leotus-Richard/agents#<tag or commit> --agent bug-fixer --targe
 - `--agent` names the agents to install.
 - `--target` names the tools to install them for. Nothing is installed for a tool you do not name, and there is no "all" default.
 
-For each tool you name, the command writes the agent in that tool's own format. It then installs the skills the agent imports, along with any skills those require, at the AI-SKILLS revision the agent pins.
+For each tool you name, the command writes the agent in that tool's own format. It then installs the skills the agent imports, along with the skills those require, from each repository at the revision the agent pins. The skills are installed by the [Skills CLI](https://www.npmjs.com/package/skills), which npm fetches from its registry.
 
 | Target | Tool | File written |
 | --- | --- | --- |
@@ -40,12 +40,24 @@ Other options:
 
 The command never replaces a file it did not write unless you pass `--force`. Files it wrote carry a marker line, so running it again updates them.
 
+### With npm 12 or newer
+
+npm 12 refuses to fetch a package from Git unless you allow it with npm's `allow-git` setting, so the `npx` command above stops with `EALLOWGIT`. To install without changing that setting, run the command from a checkout:
+
+```sh
+git clone https://github.com/Leotus-Richard/agents.git
+cd agents
+git checkout <tag or commit>
+npm ci
+node scripts/install.mjs --agent bug-fixer --target claude opencode --dir /path/to/your/project
+```
+
 ## How an agent is defined
 
 ```
 agents/<name>/
   AGENT.md       the agent: its role, workflow, limits and output
-  skills.json    the skills it imports, and the AI-SKILLS tag or commit they are pinned to
+  skills.json    the skills it imports, the repositories they come from, and the tag or commit each is pinned to
 ```
 
 - **An agent holds only what is specific to it.** Anything reusable belongs in AI-SKILLS as a skill, and the agent imports it.
@@ -53,6 +65,34 @@ agents/<name>/
 - **Every imported skill is named in `AGENT.md`** at the step where the agent should use it. Validation fails otherwise.
 - **`AGENT.md` is tool-neutral.** The adapters in `targets/` turn it into each tool's format, so a definition is written once.
 - **No secrets.** This repository is public.
+
+### Where skills come from
+
+`skills.json` has one entry for each repository the agent imports from:
+
+```json
+{
+  "sources": [
+    {
+      "source": "Leotus-Richard/AI-SKILLS",
+      "ref": "v0.5.0",
+      "skills": ["wayfinder"],
+      "requires": ["grill-with-docs"]
+    },
+    {
+      "source": "another-owner/their-skills",
+      "ref": "<full commit hash>",
+      "skills": ["their-skill"]
+    }
+  ]
+}
+```
+
+- **`source`** is a GitHub repository, written `owner/repo`. Each repository has one entry and one `ref`.
+- **`skills`** are the skills `AGENT.md` names.
+- **`requires`** are skills those need in order to work. They are installed too, and `AGENT.md` does not have to name them. When a repository publishes `registry/skills.json`, as AI-SKILLS does, `npm run check:skills` says exactly which ones to list. For any other repository, list what its skills ask for.
+- **A skill name can be used once** across all sources, because every skill installs into the same folder.
+- **Pin a repository you do not control to a full commit hash.** A tag can be moved; a commit cannot. A skill runs with the agent's permissions, so read it before you import it.
 
 `registry/agents.json` records each agent's lifecycle stage and version history. It also records which tool and model tested each version, because the same agent behaves differently on each.
 
@@ -63,7 +103,7 @@ npm ci
 npm run validate       # definitions, skills manifests, registry, and that every agent renders for every target
 npm run catalog        # regenerate docs/CATALOG.md
 npm test
-npm run check:skills   # needs the network: every imported skill exists at its pinned revision
+npm run check:skills   # needs the network: every imported skill exists at its pinned revision, with the skills it requires
 ```
 
 To try an agent from a checkout, run `npm run agents:install -- --agent <name> --target <tool> --dir <project>`.
