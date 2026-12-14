@@ -1,0 +1,19 @@
+{
+  "source": "Leotus-Richard/AI-SKILLS",
+  "ref": "da07628940f3cc1b2299595b0da087073a5adb6e",
+  "skills": [
+    "enterprise-agent-architecture",
+    "performance-review",
+    "principle-explain-the-number",
+    "principle-build-the-tool",
+    "principle-fix-root-causes",
+    "principle-get-data-structures-right",
+    "principle-separate-before-serializing-shared-state",
+    "principle-make-the-smallest-change",
+    "deslop",
+    "negative-space-programming",
+    "principle-prove-it-works",
+    "recursive-review",
+    "pull-request"
+  ]
+}
