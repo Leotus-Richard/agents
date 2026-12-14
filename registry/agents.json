@@ -24,6 +24,42 @@
         }
       ],
       "evaluations": []
+    },
+    {
+      "name": "perf-review",
+      "stage": "review",
+      "license": "Apache-2.0",
+      "provenance": {
+        "kind": "original",
+        "notes": "Read-only diagnostic performance code-review agent composing AI-SKILLS performance, governance, disambiguation, and profiling workflows."
+      },
+      "versions": [
+        {
+          "version": "1.0.0",
+          "date": "2026-12-13",
+          "bump": "initial",
+          "expectedBehavior": "Performs a read-only performance code review across hot paths, separates Confirmed profiler/benchmark evidence from Inferred static leads, vets claimed numbers via principle-explain-the-number, skips cold-path micro-optimizations, and supplies concrete verification commands without editing files."
+        }
+      ],
+      "evaluations": []
+    },
+    {
+      "name": "perf-optimize",
+      "stage": "build",
+      "license": "Apache-2.0",
+      "provenance": {
+        "kind": "original",
+        "notes": "Action-scoped performance optimization agent pairing reproducible benchmark harnesses, root-cause fixes, deslop/invariant cleanup, recursive review, and optional PR drafting."
+      },
+      "versions": [
+        {
+          "version": "1.0.0",
+          "date": "2026-12-13",
+          "bump": "initial",
+          "expectedBehavior": "Resolves confirmed performance findings by freezing a repeatable baseline benchmark, applying minimal root-cause fixes, cleaning generated clutter while preserving fail-fast invariants, proving lift with vetted interleaved runs, re-reviewing the complete diff via recursive-review, and drafting a PR description only when asked."
+        }
+      ],
+      "evaluations": []
     }
   ]
 }
